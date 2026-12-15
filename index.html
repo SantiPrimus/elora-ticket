@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Elora · Ticket de gracias</title>
+<meta name="claude:search" content="Herramienta para imprimir un ticket de gracias por su compra con el logo de Elora en una impresora térmica Bluetooth. Se escribe el mensaje, el cliente y el total, y se imprime por Bluetooth o con la app RawBT. Estilo sobrio en tonos verde oliva.">
+<style>
+:root{--bg:#f5f4ef;--card:#fff;--ink:#2f3322;--muted:#6f7360;--accent:#4a5035;--line:#dcdacd;--onaccent:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#1c1e17;--card:#262920;--ink:#ecebe2;--muted:#a3a692;--accent:#a9b37f;--line:#3a3d30;--onaccent:#1c1e17}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:calc(16px + env(safe-area-inset-top,0px)) 16px calc(16px + env(safe-area-inset-bottom,0px));max-width:520px;margin-inline:auto}
+h1{font:600 22px Georgia,serif;margin:4px 0 2px;color:var(--accent)}
+.sub{color:var(--muted);font-size:14px;margin:0 0 14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
+label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+label:first-child{margin-top:0}
+input,textarea,select{width:100%;font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+textarea{min-height:70px;resize:vertical}
+.row{display:flex;gap:10px}.row>*{flex:1}
+button{font:inherit;font-weight:600;padding:13px;border-radius:12px;border:1px solid var(--accent);background:var(--accent);color:var(--onaccent);width:100%;margin-top:8px}
+button.sec{background:transparent;color:var(--accent)}
+button:disabled{opacity:.5}
+#status{font-size:15px;font-weight:600;margin:10px 0 0;color:var(--ink);min-height:20px;word-break:break-word}
+.paper{background:#fff;border-radius:6px;padding:12px;display:flex;justify-content:center;border:1px dashed var(--line);overflow-x:auto}
+canvas{max-width:100%;height:auto;image-rendering:auto}
+.note{font-size:13px;color:var(--muted)}
+@media print{body{background:#fff;padding:0;max-width:none}body>*:not(#printarea){display:none!important}#printarea{display:block!important}
+#printarea img{width:100%;display:block}@page{margin:0}}
+#printarea{display:none}
+</style>
+</head>
+<body>
+<h1>Ticket de gracias</h1>
+<p class="sub">Elora · Aromas · Naturaleza · Bienestar</p>
+
+<div class="card">
+  <label for="cliente">Nombre del cliente (opcional)</label>
+  <input id="cliente" placeholder="Ej: María" autocomplete="off">
+  <label for="mensaje">Mensaje</label>
+  <textarea id="mensaje">¡Gracias por su compra!</textarea>
+  <div class="row">
+    <div><label for="detalle">Detalle (opcional)</label><textarea id="detalle" placeholder="Vela lavanda x2&#10;Difusor x1"></textarea></div>
+  </div>
+  <label for="total">Total (opcional)</label>
+  <input id="total" placeholder="Ej: $ 1.250" autocomplete="off">
+  <label for="papel">Ancho de papel</label>
+  <select id="papel"><option value="576">80 mm (576 puntos)</option><option value="384">58 mm (384 puntos)</option></select>
+  <label for="modo">Modo de impresión</label>
+  <select id="modo"><option value="suave">Suave (más lento, recomendado)</option><option value="normal">Normal (más rápido)</option></select>
+</div>
+
+<div class="card">
+  <div class="paper"><canvas id="cv"></canvas></div>
+  <p class="note" style="margin:8px 0 0">Vista previa: es exactamente lo que se imprime.</p>
+</div>
+
+<div class="card">
+  <button id="btnFuera" class="sec" style="display:none">1) Abrir la página sola (para Bluetooth)</button>
+  <button id="btnConectar">Conectar impresora Bluetooth</button>
+  <button id="btnImprimir" disabled>Imprimir ticket</button>
+  <button id="btnRaw" class="sec">Imprimir con app RawBT (Android)</button>
+  <p id="status"></p>
+  <p class="note">En iPhone, abrí esta página con el navegador Bluefy. En Android, usá Chrome. Si "Conectar" no encuentra la impresora, probá RawBT (solo Android).</p>
+</div>
+
+
+<script>
+const LOGO_SRC="data:image/png;base64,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";
+const $=id=>document.getElementById(id);
+const logo=new Image();
+let ready=false;
+logo.onload=()=>{ready=true;render()};
+logo.src=LOGO_SRC;
+
+// Preferencias (opcionales)
+try{const p=JSON.parse(localStorage.getItem('elora2')||'{}');
+ if(p.papel)$('papel').value=p.papel;if(p.mensaje)$('mensaje').value=p.mensaje;}catch(e){}
+function guardar(){try{localStorage.setItem('elora2',JSON.stringify({papel:$('papel').value,mensaje:$('mensaje').value}))}catch(e){}}
+
+function wrap(ctx,text,maxW){
+  const out=[];
+  text.split('\n').forEach(par=>{
+    const words=par.split(' ');let line='';
+    words.forEach(w=>{const t=line?line+' '+w:w;
+      if(ctx.measureText(t).width>maxW&&line){out.push(line);line=w}else line=t});
+    out.push(line);
+  });
+  return out;
+}
+
+function render(){
+  if(!ready)return;
+  const W=parseInt($('papel').value), s=W/384, pad=14*s;
+  const cv=$('cv'), ctx=cv.getContext('2d');
+  const lite=$('modo').value==='suave';
+  const FS=(px,b)=>`${b&&!lite?'bold ':''}${Math.round(px*s)}px Georgia, "Times New Roman", serif`;
+  // Primero medimos el alto
+  const items=[];let y=pad;
+  const add=(draw,h)=>{items.push({draw,y});y+=h};
+  const lw=Math.round(W*0.5), lh=Math.round(logo.height*lw/logo.width);
+  add((c,yy)=>{c.drawImage(logo,(W-lw)/2,yy,lw,lh)},lh+14*s);
+  const corazon=(c,cx,cy,r)=>{c.beginPath();c.moveTo(cx,cy+r*0.9);c.bezierCurveTo(cx-r*1.6,cy-r*0.1,cx-r*0.9,cy-r*1.3,cx,cy-r*0.45);c.bezierCurveTo(cx+r*0.9,cy-r*1.3,cx+r*1.6,cy-r*0.1,cx,cy+r*0.9);c.closePath();c.fill();};
+  const sep=()=>add((c,yy)=>{c.fillStyle='#000';const cy=yy+9*s,r=7*s,gap=16*s;
+    for(let x=pad;x<W/2-gap;x+=8*s)c.fillRect(x,cy-s,Math.min(4*s,W/2-gap-x),2*s);
+    for(let x=W/2+gap;x<W-pad;x+=8*s)c.fillRect(x,cy-s,Math.min(4*s,W-pad-x),2*s);
+    corazon(c,W/2,cy,r);},22*s);
+  sep();
+  const tmp=document.createElement('canvas').getContext('2d');
+  const text=(t,px,bold,align,color)=>{
+    tmp.font=FS(px,bold);
+    wrap(tmp,t,W-2*pad).forEach(l=>add((c,yy)=>{c.font=FS(px,bold);c.fillStyle=color||'#000';c.textAlign=align||'center';
+      c.textBaseline='top';c.fillText(l,align==='left'?pad:align==='right'?W-pad:W/2,yy)},px*1.3*s));
+  };
+  const msg=$('mensaje').value.trim().split('\n');
+  const cli=$('cliente').value.trim();
+  if(cli)text(`Cliente: ${cli}`,20,false,'center');
+  if(msg[0]){text(msg[0],26,true,'center')}
+  if(msg.length>1)text(msg.slice(1).join('\n'),19,false,'center');
+  const det=$('detalle').value.trim();
+  if(det){add(()=>{},6*s);sep();text(det,18,false,'left');}
+  const tot=$('total').value.trim();
+  if(tot){add(()=>{},4*s);text(`TOTAL: ${tot}`,24,true,'right');}
+  add(()=>{},6*s);sep();
+  text('Síganos en Instagram',17,false,'center');
+  text('@Elora.aroma',22,true,'center');
+
+  const H=Math.ceil(y+pad);
+  cv.width=W;cv.height=H;
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);
+  ctx.imageSmoothingQuality='high';
+  items.forEach(i=>i.draw(ctx,i.y));
+}
+['cliente','mensaje','detalle','total'].forEach(id=>$(id).addEventListener('input',()=>{render();guardar()}));
+$('papel').addEventListener('change',()=>{render();guardar()});
+$('modo').addEventListener('change',render);
+
+// ---- ESC/POS ----
+function escposBands(BAND,suave){
+  render(); // refresca la hora
+  const cv=$('cv'), W=cv.width, H=cv.height;
+  const data=cv.getContext('2d').getImageData(0,0,W,H).data;
+  const wb=W/8, bands=[new Uint8Array(suave?[0x1B,0x40,0x1B,0x37,0x01,0x7F,0x14,0x1B,0x61,0x01]:[0x1B,0x40,0x1B,0x61,0x01])];
+  for(let y0=0;y0<H;y0+=BAND){
+    const h=Math.min(BAND,H-y0), out=[0x1D,0x76,0x30,0x00,wb&255,wb>>8,h&255,h>>8];
+    for(let y=y0;y<y0+h;y++)for(let xb=0;xb<wb;xb++){
+      let b=0;
+      for(let k=0;k<8;k++){const i=(y*W+xb*8+k)*4;
+        const lum=0.299*data[i]+0.587*data[i+1]+0.114*data[i+2];
+        if(lum<150)b|=0x80>>k;}
+      out.push(b);
+    }
+    bands.push(new Uint8Array(out));
+  }
+  bands.push(new Uint8Array([0x1B,0x64,0x03])); // avanzar papel
+  return bands;
+}
+function escposBytes(){
+  const bands=escposBands(64);let n=0;bands.forEach(b=>n+=b.length);
+  const all=new Uint8Array(n);let o=0;bands.forEach(b=>{all.set(b,o);o+=b.length});
+  return all;
+}
+
+// ---- Web Bluetooth ----
+let device=null, chr=null;
+const SERVICES=['000018f0-0000-1000-8000-00805f9b34fb','0000ff00-0000-1000-8000-00805f9b34fb','0000ffe0-0000-1000-8000-00805f9b34fb','0000fff0-0000-1000-8000-00805f9b34fb','0000ae30-0000-1000-8000-00805f9b34fb','0000ae00-0000-1000-8000-00805f9b34fb','0000fee7-0000-1000-8000-00805f9b34fb','0000ffb0-0000-1000-8000-00805f9b34fb','0000ff80-0000-1000-8000-00805f9b34fb','0000ae3a-0000-1000-8000-00805f9b34fb','e7810a71-73ae-499d-8c15-faa9aef0c3f2','49535343-fe7d-4ae5-8fa9-9fafd205e455','6e400001-b5a3-f393-e0a9-e50e24dcca9e'];
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let lastSvcs=[];
+function onDisc(){chr=null;$('btnImprimir').disabled=true;st('Impresora desconectada. Tocá Conectar de nuevo.')}
+const st=t=>$('status').textContent=t;
+
+async function findChar(server){
+  let svcs=[];
+  try{svcs=await server.getPrimaryServices()}catch(e){}
+  if(!svcs.length){for(const u of SERVICES){try{svcs.push(await server.getPrimaryService(u))}catch(e){}}}
+  lastSvcs=svcs.map(s=>s.uuid.slice(0,8));
+  for(const s of svcs){
+    let cs=[];try{cs=await s.getCharacteristics()}catch(e){continue}
+    for(const c of cs){if(c.properties.writeWithoutResponse||c.properties.write)return c;}
+  }
+  return null;
+}
+async function conectar(){
+  if(!navigator.bluetooth){st('Este navegador no soporta Bluetooth web. Usá Chrome en Android, o el botón de RawBT.');return false}
+  try{
+    if(!device){st('Buscando impresoras…');
+      const req=navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:SERVICES});
+      const to=new Promise((_,rej)=>setTimeout(()=>rej(Object.assign(new Error('el navegador no devolvió la impresora elegida. Tocá "Abrir la página sola" y probá desde ahí.'),{name:'Sin respuesta'})),25000));
+      device=await Promise.race([req,to]);}
+    device.removeEventListener('gattserverdisconnected',onDisc);
+    device.addEventListener('gattserverdisconnected',onDisc);
+    const nom=device.name||'impresora';
+    let server;
+    for(let n=1;n<=3;n++){
+      st('Conectando a '+nom+'… (intento '+n+' de 3)');
+      try{server=await device.gatt.connect();break}
+      catch(e){if(n===3)throw e;await sleep(1000)}
+    }
+    st('Conectado a '+nom+'. Buscando canal de impresión…');
+    chr=await findChar(server);
+    if(!chr){st('Conectado a '+nom+', pero no reconocí su canal de impresión. Servicios vistos: '+(lastSvcs.join(', ')||'ninguno'));try{device.gatt.disconnect()}catch(e){}device=null;return false}
+    $('btnImprimir').disabled=false;
+    st('Conectado a '+(device.name||'impresora')+'.');
+    return true;
+  }catch(e){device=null;st('No se pudo conectar ('+(e.name||'error')+'): '+(e.message||e));return false}
+}
+async function imprimir(){
+  if(!chr&&!(await conectar()))return;
+  try{
+    $('btnImprimir').disabled=true;st('Imprimiendo…');
+    const suave=$('modo').value==='suave';
+    const bands=escposBands(suave?24:64,suave), CH=suave?50:100, PAUSA=suave?20:25;
+    for(let bi=0;bi<bands.length;bi++){
+      const bytes=bands[bi];
+      for(let i=0;i<bytes.length;i+=CH){
+        const part=bytes.slice(i,i+CH);
+        if(chr.properties.writeWithoutResponse)await chr.writeValueWithoutResponse(part);
+        else await chr.writeValue(part);
+        await sleep(PAUSA);
+      }
+      if(suave)await sleep(400);
+      st('Imprimiendo… '+Math.round((bi+1)/bands.length*100)+'%');
+    }
+    st('Listo ✔');
+  }catch(e){st('Error al imprimir: '+(e.message||e));device=null;chr=null}
+  $('btnImprimir').disabled=!chr;
+}
+$('btnConectar').onclick=conectar;
+let enMarco=false;try{enMarco=window.top!==window.self}catch(e){enMarco=true}
+
+$('btnFuera').onclick=()=>{
+  let w=null;try{w=window.open(location.href,'_blank')}catch(e){}
+  if(!w)st('El navegador no dejó abrir la página sola. Contame qué mensaje te aparece.');
+};
+$('btnImprimir').onclick=imprimir;
+
+// ---- RawBT (Android) ----
+$('btnRaw').onclick=()=>{
+  const b=escposBytes();let bin='';for(let i=0;i<b.length;i+=8192)bin+=String.fromCharCode.apply(null,b.subarray(i,i+8192));
+  location.href='intent:base64,'+btoa(bin)+'#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;';
+  st('Abriendo RawBT… (si no pasa nada, instalá la app "RawBT" desde Play Store).');
+};
+// ---- Impresión del sistema ----
+</script>
+</body>
+</html>
