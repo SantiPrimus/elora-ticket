@@ -48,6 +48,7 @@ canvas{max-width:100%;height:auto;image-rendering:auto}
   <select id="papel"><option value="576">80 mm (576 puntos)</option><option value="384">58 mm (384 puntos)</option></select>
   <label for="modo">Modo de impresión</label>
   <select id="modo"><option value="suave">Suave (más lento, recomendado)</option><option value="normal">Normal (más rápido)</option></select>
+  <label style="display:flex;align-items:center;gap:8px;margin-top:12px;color:var(--ink);font-size:15px"><input type="checkbox" id="qr" checked style="width:auto;margin:0"> Incluir QR de Instagram</label>
 </div>
 
 <div class="card">
@@ -72,11 +73,14 @@ const logo=new Image();
 let ready=false;
 logo.onload=()=>{ready=true;render()};
 logo.src=LOGO_SRC;
+const qrImg=new Image();
+qrImg.onload=()=>render();
+qrImg.src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAB0AAAAdAQAAAAB+6FqiAAAAnElEQVR4XgGRAG7/AAH3RAAAffYd8AFFL/GrAgDHSAACAAhgAAI4DSjgAAFVVAAC/gAj+ABB76wYAM6rAHAE763xBwQ25g2qAhYRIfACacPi2AQnTcUoAAKM6GgBpPIg4gEOm5sMAHFI8tgEDZNyBALHskzYArri58ACAjfOGAR8vmP7Asj66fgCAPNeKABFBrwIAjjjOqABAScC7lreNXXOT9YaAAAAAElFTkSuQmCC"; // https://www.instagram.com/elora.aroma/
 
 // Preferencias (opcionales)
 try{const p=JSON.parse(localStorage.getItem('elora2')||'{}');
- if(p.papel)$('papel').value=p.papel;if(p.mensaje)$('mensaje').value=p.mensaje;}catch(e){}
-function guardar(){try{localStorage.setItem('elora2',JSON.stringify({papel:$('papel').value,mensaje:$('mensaje').value}))}catch(e){}}
+ if(p.papel)$('papel').value=p.papel;if(p.mensaje)$('mensaje').value=p.mensaje;if(p.qr===false)$('qr').checked=false;}catch(e){}
+function guardar(){try{localStorage.setItem('elora2',JSON.stringify({papel:$('papel').value,mensaje:$('mensaje').value,qr:$('qr').checked}))}catch(e){}}
 
 function wrap(ctx,text,maxW){
   const out=[];
@@ -122,8 +126,16 @@ function render(){
   const tot=$('total').value.trim();
   if(tot){add(()=>{},4*s);text(`TOTAL: ${tot}`,24,true,'right');}
   add(()=>{},6*s);sep();
-  text('Síganos en Instagram',17,false,'center');
-  text('@Elora.aroma',22,true,'center');
+  if($('qr').checked&&qrImg.complete&&qrImg.naturalWidth){
+    const mod=Math.max(3,Math.round(4*s)), qs=qrImg.naturalWidth*mod, qx=Math.max(pad,4*mod), tx=(qx+qs+W-pad)/2;
+    add((c,yy)=>{c.imageSmoothingEnabled=false;c.drawImage(qrImg,qx,yy,qs,qs);c.imageSmoothingEnabled=true;
+      c.fillStyle='#000';c.textAlign='center';c.textBaseline='middle';
+      c.font=FS(17,false);c.fillText('Síganos en Instagram',tx,yy+qs/2-14*s);
+      c.font=FS(22,true);c.fillText('@Elora.aroma',tx,yy+qs/2+14*s);},qs);
+  }else{
+    text('Síganos en Instagram',17,false,'center');
+    text('@Elora.aroma',22,true,'center');
+  }
 
   const H=Math.ceil(y+pad);
   cv.width=W;cv.height=H;
@@ -134,6 +146,7 @@ function render(){
 ['cliente','mensaje','detalle','total'].forEach(id=>$(id).addEventListener('input',()=>{render();guardar()}));
 $('papel').addEventListener('change',()=>{render();guardar()});
 $('modo').addEventListener('change',render);
+$('qr').addEventListener('change',()=>{render();guardar()});
 
 // ---- ESC/POS ----
 function escposBands(BAND,suave){
