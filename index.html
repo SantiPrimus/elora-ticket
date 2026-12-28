@@ -47,7 +47,7 @@ canvas{max-width:100%;height:auto;image-rendering:auto}
   <label for="papel">Ancho de papel</label>
   <select id="papel"><option value="576">80 mm (576 puntos)</option><option value="384">58 mm (384 puntos)</option></select>
   <label for="modo">Modo de impresión</label>
-  <select id="modo"><option value="suave">Suave (más lento, recomendado)</option><option value="normal">Normal (más rápido)</option></select>
+  <select id="modo"><option value="rapido">Rápido (recomendado)</option><option value="normal">Normal</option><option value="suave">Suave (si la impresora se apaga)</option></select>
   <label style="display:flex;align-items:center;gap:8px;margin-top:12px;color:var(--ink);font-size:15px"><input type="checkbox" id="qr" checked style="width:auto;margin:0"> Incluir QR de Instagram</label>
 </div>
 
@@ -79,8 +79,8 @@ qrImg.src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAB0AAAAdAQAAAAB+6FqiAAA
 
 // Preferencias (opcionales)
 try{const p=JSON.parse(localStorage.getItem('elora2')||'{}');
- if(p.papel)$('papel').value=p.papel;if(p.mensaje)$('mensaje').value=p.mensaje;if(p.qr===false)$('qr').checked=false;}catch(e){}
-function guardar(){try{localStorage.setItem('elora2',JSON.stringify({papel:$('papel').value,mensaje:$('mensaje').value,qr:$('qr').checked}))}catch(e){}}
+ if(p.papel)$('papel').value=p.papel;if(p.mensaje)$('mensaje').value=p.mensaje;if(p.qr===false)$('qr').checked=false;if(p.modo)$('modo').value=p.modo;}catch(e){}
+function guardar(){try{localStorage.setItem('elora2',JSON.stringify({papel:$('papel').value,mensaje:$('mensaje').value,qr:$('qr').checked,modo:$('modo').value}))}catch(e){}}
 
 function wrap(ctx,text,maxW){
   const out=[];
@@ -145,7 +145,7 @@ function render(){
 }
 ['cliente','mensaje','detalle','total'].forEach(id=>$(id).addEventListener('input',()=>{render();guardar()}));
 $('papel').addEventListener('change',()=>{render();guardar()});
-$('modo').addEventListener('change',render);
+$('modo').addEventListener('change',()=>{render();guardar()});
 $('qr').addEventListener('change',()=>{render();guardar()});
 
 // ---- ESC/POS ----
@@ -167,6 +167,43 @@ function escposBands(BAND,suave){
   }
   bands.push(new Uint8Array([0x1B,0x64,0x03])); // avanzar papel
   return bands;
+}
+// Modo rápido: recorta el blanco de arriba y abajo, y reemplaza los tramos blancos por avances de papel
+function escposFast(){
+  render();
+  const cv=$('cv'), W=cv.width, H=cv.height, wb=W/8;
+  const data=cv.getContext('2d').getImageData(0,0,W,H).data;
+  const rows=[], blank=[];
+  for(let y=0;y<H;y++){
+    const r=new Uint8Array(wb);let any=0;
+    for(let xb=0;xb<wb;xb++){let b=0;
+      for(let k=0;k<8;k++){const i=(y*W+xb*8+k)*4;
+        if(0.299*data[i]+0.587*data[i+1]+0.114*data[i+2]<150)b|=0x80>>k;}
+      r[xb]=b;any|=b;}
+    rows.push(r);blank.push(!any);
+  }
+  let start=0,end=H;
+  while(end>0&&blank[end-1])end--;
+  while(start<end&&blank[start])start++;
+  const parts=[[0x1B,0x40,0x1B,0x61,0x01]];
+  let y=start;
+  while(y<end){
+    if(blank[y]){let z=y;while(z<end&&blank[z])z++;
+      if(z-y>=8){let n=z-y;while(n>0){const k=Math.min(255,n);parts.push([0x1B,0x4A,k]);n-=k;}y=z;continue;}}
+    let z=y;
+    while(z<end&&z-y<255){
+      if(blank[z]){let q=z;while(q<end&&blank[q])q++;if(q-z>=8)break;z=q;}else z++;
+    }
+    if(z-y>255)z=y+255;
+    const h=z-y, out=new Uint8Array(8+h*wb);
+    out.set([0x1D,0x76,0x30,0x00,wb&255,wb>>8,h&255,h>>8]);
+    for(let r=0;r<h;r++)out.set(rows[y+r],8+r*wb);
+    parts.push(out);y=z;
+  }
+  parts.push([0x1B,0x64,0x03]);
+  let n=0;parts.forEach(p=>n+=p.length);
+  const all=new Uint8Array(n);let o=0;parts.forEach(p=>{all.set(p,o);o+=p.length});
+  return all;
 }
 function escposBytes(){
   const bands=escposBands(64);let n=0;bands.forEach(b=>n+=b.length);
@@ -221,18 +258,19 @@ async function imprimir(){
   if(!chr&&!(await conectar()))return;
   try{
     $('btnImprimir').disabled=true;st('Imprimiendo…');
-    const suave=$('modo').value==='suave';
-    const bands=escposBands(suave?24:64,suave), CH=suave?50:100, PAUSA=suave?20:25;
+    const modo=$('modo').value, suave=modo==='suave', rapido=modo==='rapido';
+    const bands=rapido?[escposFast()]:escposBands(suave?24:64,suave), CH=suave?50:100, PAUSA=suave?20:rapido?5:25;
+    let total=0,sent=0,shown=0;bands.forEach(b=>total+=b.length);
     for(let bi=0;bi<bands.length;bi++){
       const bytes=bands[bi];
       for(let i=0;i<bytes.length;i+=CH){
         const part=bytes.slice(i,i+CH);
-        if(chr.properties.writeWithoutResponse)await chr.writeValueWithoutResponse(part);
+        if(chr.properties.writeWithoutResponse){await chr.writeValueWithoutResponse(part);await sleep(PAUSA);}
         else await chr.writeValue(part);
-        await sleep(PAUSA);
+        sent+=part.length;
+        if(sent-shown>=2000||sent===total){shown=sent;st('Imprimiendo… '+Math.round(sent/total*100)+'%');}
       }
       if(suave)await sleep(400);
-      st('Imprimiendo… '+Math.round((bi+1)/bands.length*100)+'%');
     }
     st('Listo ✔');
   }catch(e){st('Error al imprimir: '+(e.message||e));device=null;chr=null}
